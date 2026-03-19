@@ -10,8 +10,15 @@ class FolderController extends Controller
     public function index()
     {
         $query = Folder::withCount('photos');
+        $user = auth()->user();
 
-        if (!in_array(auth()->user()->role, ['direktur', 'mr'])) {
+        if ($user->isGlobalAdmin()) {
+            // lihat semua folder
+        } elseif ($user->isHRAdmin()) {
+            // managerhr: lihat folder milik adminhr dan admink3
+            $hrK3UserIds = \App\Models\User::whereIn('role', ['adminhr', 'admink3'])->pluck('id');
+            $query->whereIn('user_id', $hrK3UserIds);
+        } else {
             $query->where('user_id', auth()->id());
         }
 
@@ -27,8 +34,15 @@ class FolderController extends Controller
 
     public function show(Folder $folder)
     {
+        $user = auth()->user();
+
         // Role-based access control
-        if (!in_array(auth()->user()->role, ['direktur', 'mr']) && $folder->user_id !== auth()->id()) {
+        $isHRAdminFolder = $user->isHRAdmin() && in_array(
+            optional($folder->user)->role,
+            ['adminhr', 'admink3']
+        );
+
+        if (!$user->isGlobalAdmin() && !$isHRAdminFolder && $folder->user_id !== auth()->id()) {
             abort(403);
         }
 
@@ -74,7 +88,14 @@ class FolderController extends Controller
 
     public function update(Request $request, Folder $folder)
     {
-        if ($folder->user_id !== auth()->id() && !in_array(auth()->user()->role, ['direktur', 'mr'])) {
+        $user = auth()->user();
+
+        $isHRAdminFolder = $user->isHRAdmin() && in_array(
+            optional($folder->user)->role,
+            ['adminhr', 'admink3']
+        );
+
+        if ($folder->user_id !== auth()->id() && !$user->isGlobalAdmin() && !$isHRAdminFolder) {
             abort(403);
         }
 
@@ -91,13 +112,18 @@ class FolderController extends Controller
 
     public function destroy(Folder $folder)
     {
-        if ($folder->user_id !== auth()->id() && !in_array(auth()->user()->role, ['direktur', 'mr'])) {
+        $user = auth()->user();
+
+        $isHRAdminFolder = $user->isHRAdmin() && in_array(
+            optional($folder->user)->role,
+            ['adminhr', 'admink3']
+        );
+
+        if ($folder->user_id !== auth()->id() && !$user->isGlobalAdmin() && !$isHRAdminFolder) {
             abort(403);
         }
 
-        // Folder will be deleted, associated photos will have folder_id set to NULL automatically 
-        // if the migration uses onDelete('set null'). Let's double check migration later if needed,
-        // but manually setting it is safer if we aren't sure.
+        // Folder will be deleted, associated photos will have folder_id set to NULL automatically
         $folder->photos()->update(['folder_id' => null]);
         $folder->delete();
 

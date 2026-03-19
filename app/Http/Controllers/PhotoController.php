@@ -18,8 +18,14 @@ class PhotoController extends Controller
 
         $user = auth()->user();
 
-        // Filter based on Role if not Global Admin
-        if (!$user->isGlobalAdmin()) {
+        // Filter based on Role
+        if ($user->isGlobalAdmin()) {
+            // direktur & mr: lihat semua, tidak ada filter
+        } elseif ($user->isHRAdmin()) {
+            // managerhr: hanya lihat HR dan K3
+            $query->whereIn('department', $user->getHRDepartments());
+        } else {
+            // admin biasa: hanya lihat department sendiri
             $query->where('department', $user->getDepartment() ?? $user->role);
         }
 
@@ -57,7 +63,15 @@ class PhotoController extends Controller
     {
         $folderQuery = Folder::orderBy('name');
 
-        if (!auth()->user()->isGlobalAdmin()) {
+        $user = auth()->user();
+
+        if ($user->isGlobalAdmin()) {
+            // lihat semua folder
+        } elseif ($user->isHRAdmin()) {
+            // managerhr: lihat folder milik user HR dan K3
+            $hrK3UserIds = \App\Models\User::whereIn('role', ['adminhr', 'admink3'])->pluck('id');
+            $folderQuery->whereIn('user_id', $hrK3UserIds);
+        } else {
             $folderQuery->where('user_id', auth()->id());
         }
 
@@ -81,9 +95,11 @@ class PhotoController extends Controller
             'folder_id' => 'nullable|exists:folders,id',
         ]);
 
+        $user = auth()->user();
+
         if ($request->folder_id) {
             $targetFolder = Folder::find($request->folder_id);
-            if (!auth()->user()->isGlobalAdmin() && $targetFolder->user_id !== auth()->id()) {
+            if (!$user->isGlobalAdmin() && !$user->isHRAdmin() && $targetFolder->user_id !== auth()->id()) {
                 return redirect()->back()
                     ->withInput()
                     ->with('swal_error', 'Anda tidak memiliki akses ke folder yang dipilih.');
@@ -92,8 +108,8 @@ class PhotoController extends Controller
 
         // Enforce department for non-global admins
         $department = $request->department;
-        if (!auth()->user()->isGlobalAdmin()) {
-            $department = auth()->user()->getDepartment() ?? $request->department;
+        if (!$user->isGlobalAdmin() && !$user->isHRAdmin()) {
+            $department = $user->getDepartment() ?? $request->department;
         }
 
         if ($request->hasFile('photos')) {
@@ -146,7 +162,11 @@ class PhotoController extends Controller
         $user = auth()->user();
         $query = Photo::with(['user', 'folder']);
 
-        if (!$user->isGlobalAdmin()) {
+        if ($user->isGlobalAdmin()) {
+            // lihat semua
+        } elseif ($user->isHRAdmin()) {
+            $query->whereIn('department', $user->getHRDepartments());
+        } else {
             $query->where('department', $user->getDepartment() ?? $user->role);
         }
 
@@ -154,7 +174,11 @@ class PhotoController extends Controller
         if ($request->filled('jump_date')) {
             // Check existence first
             $checkQuery = Photo::query();
-            if (!$user->isGlobalAdmin()) {
+            if ($user->isGlobalAdmin()) {
+                // no filter
+            } elseif ($user->isHRAdmin()) {
+                $checkQuery->whereIn('department', $user->getHRDepartments());
+            } else {
                 $checkQuery->where('department', $user->getDepartment() ?? $user->role);
             }
             $exists = $checkQuery->whereDate('photo_date', $request->jump_date)->exists();
@@ -183,10 +207,13 @@ class PhotoController extends Controller
     {
         $user = auth()->user();
 
-
         // Previous Photo (Newer)
         $previous = Photo::query();
-        if (!$user->isGlobalAdmin()) {
+        if ($user->isGlobalAdmin()) {
+            // no filter
+        } elseif ($user->isHRAdmin()) {
+            $previous->whereIn('department', $user->getHRDepartments());
+        } else {
             $previous->where('department', $user->getDepartment() ?? $user->role);
         }
         $previous = $previous->where(function ($q) use ($photo) {
@@ -199,7 +226,11 @@ class PhotoController extends Controller
 
         // Next Photo (Older)
         $next = Photo::query();
-        if (!$user->isGlobalAdmin()) {
+        if ($user->isGlobalAdmin()) {
+            // no filter
+        } elseif ($user->isHRAdmin()) {
+            $next->whereIn('department', $user->getHRDepartments());
+        } else {
             $next->where('department', $user->getDepartment() ?? $user->role);
         }
         $next = $next->where(function ($q) use ($photo) {
@@ -211,7 +242,12 @@ class PhotoController extends Controller
         })->orderBy('photo_date', 'desc')->orderBy('created_at', 'desc')->first();
 
         $folderQuery = \App\Models\Folder::orderBy('name');
-        if (!$user->isGlobalAdmin()) {
+        if ($user->isGlobalAdmin()) {
+            // semua folder
+        } elseif ($user->isHRAdmin()) {
+            $hrK3UserIds = \App\Models\User::whereIn('role', ['adminhr', 'admink3'])->pluck('id');
+            $folderQuery->whereIn('user_id', $hrK3UserIds);
+        } else {
             $folderQuery->where('user_id', auth()->id());
         }
         $folders = $folderQuery->get();
@@ -221,8 +257,13 @@ class PhotoController extends Controller
 
     public function update(Request $request, Photo $photo)
     {
+        $user = auth()->user();
+
         // Authorization
-        if ($photo->user_id !== auth()->id() && !in_array(auth()->user()->role, ['direktur', 'mr'])) {
+        if ($photo->user_id !== auth()->id()
+            && !$user->isGlobalAdmin()
+            && !($user->isHRAdmin() && in_array($photo->department, $user->getHRDepartments()))
+        ) {
             abort(403);
         }
 
@@ -237,15 +278,15 @@ class PhotoController extends Controller
         // Security check for folder
         if ($request->folder_id) {
             $targetFolder = \App\Models\Folder::find($request->folder_id);
-            if (!auth()->user()->isGlobalAdmin() && $targetFolder->user_id !== auth()->id()) {
+            if (!$user->isGlobalAdmin() && !$user->isHRAdmin() && $targetFolder->user_id !== auth()->id()) {
                 return redirect()->back()->with('swal_error', 'Anda tidak memiliki akses ke folder yang dipilih.');
             }
         }
 
         // Enforce department for non-global admins
         $department = $request->department;
-        if (!auth()->user()->isGlobalAdmin()) {
-            $department = auth()->user()->getDepartment() ?? $request->department;
+        if (!$user->isGlobalAdmin() && !$user->isHRAdmin()) {
+            $department = $user->getDepartment() ?? $request->department;
         }
 
         $photo->update([

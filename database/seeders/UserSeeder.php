@@ -22,6 +22,8 @@ class UserSeeder extends Seeder
             ['email' => 'qcinspectorfl@peroniks.com', 'role' => 'qcinspectorfl'],
             ['email' => 'admink3@peroniks.com', 'role' => 'admink3'],
             ['email' => 'sales@peroniks.com', 'role' => 'sales'],
+            ['email' => 'adminhr@peroniks.com', 'role' => 'adminhr'],
+            ['email' => 'managerhr@peroniks.com', 'role' => 'managerhr'],
         ];
 
         foreach ($users as $user) {

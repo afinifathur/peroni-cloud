@@ -56,6 +56,8 @@ class User extends Authenticatable
         'qcinspektorpd' => 'QC Inspektor PD',
         'qcinspectorfl' => 'QC Inspector FL',
         'admink3' => 'K3',
+        'adminhr' => 'HR',
+        'managerhr' => 'HR',
         'sales' => 'Sales',
         'adminsparepart' => 'Sparepart',
         'mr' => 'MR',
@@ -76,5 +78,21 @@ class User extends Authenticatable
     public function isGlobalAdmin(): bool
     {
         return in_array($this->role, ['direktur', 'mr']);
+    }
+
+    /**
+     * Check if the user is an HR manager (can view HR + K3 departments).
+     */
+    public function isHRAdmin(): bool
+    {
+        return $this->role === 'managerhr';
+    }
+
+    /**
+     * Get the list of departments visible to an HR admin.
+     */
+    public function getHRDepartments(): array
+    {
+        return ['HR', 'K3'];
     }
 }
