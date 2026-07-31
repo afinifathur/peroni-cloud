@@ -61,7 +61,11 @@ class User extends Authenticatable
         'sales' => 'Sales',
         'adminsparepart' => 'Sparepart',
         'mr' => 'MR',
-        'direktur' => 'Direktur'
+        'direktur' => 'Direktur',
+        'admin maintenance' => 'Maintenance',
+        'adminmaintenance' => 'Maintenance',
+        'adminmtc' => 'Maintenance',
+        'maintenance' => 'Maintenance'
     ];
 
     /**
